@@ -407,6 +407,7 @@ function drawExhaust(ctx: CanvasRenderingContext2D, sim: Sim, hw: number, hh: nu
 
 function drawPlayer(ctx: CanvasRenderingContext2D, sim: Sim, images: Record<string, HTMLImageElement | undefined>) {
   const hero = images[sim.skinDef.file] ?? images.hero;
+  const prop = images.prop;
   if (!hero || !ready(hero)) return;
   const hh = sim.skinDef.drawH;
   const hw = hh * (hero.width / hero.height);
@@ -423,38 +424,14 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: Sim, images: Record<stri
   if (sim.invuln > 0 && Math.sin(sim.time * 28) > 0) ctx.globalAlpha = 0.45;
   if (sim.skinDef.id === "mig") drawExhaust(ctx, sim, hw, hh);
   ctx.drawImage(hero, -hw / 2, -hh / 2, hw, hh);
-  if (sim.skinDef.prop) drawProp(ctx, sim, hw, hh);
-  ctx.restore();
-}
-
-function drawProp(ctx: CanvasRenderingContext2D, sim: Sim, hw: number, hh: number) {
-  const px = -hw / 2 + hw * 0.98;
-  const py = -hh / 2 + hh * 0.5;
-  const r = hh * 0.44;
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.globalAlpha = 0.2 + Math.min(0.28, sim.speed / 1800);
-  ctx.fillStyle = "#ead7b4";
-  ctx.beginPath();
-  ctx.ellipse(0, 0, Math.max(2.5, r * 0.13), r, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 0.92;
-  ctx.rotate(sim.prop);
-  ctx.scale(0.18, 1);
-  ctx.fillStyle = "#c9a36a";
-  ctx.strokeStyle = "#3c2a18";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * 0.22, r, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.fillStyle = "#5c4a38";
-  ctx.beginPath();
-  ctx.arc(0, 0, Math.max(2.5, r * 0.09), 0, Math.PI * 2);
-  ctx.fill();
+  if (sim.skinDef.prop && prop && ready(prop)) {
+    const ps = hh * 0.36;
+    ctx.save();
+    ctx.translate(-hw / 2 + hw * 0.97, -hh / 2 + hh * 0.5);
+    ctx.rotate(sim.prop);
+    ctx.drawImage(prop, -ps / 2, -ps / 2, ps, ps);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
