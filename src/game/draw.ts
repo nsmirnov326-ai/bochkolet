@@ -162,9 +162,10 @@ export function draw(ctx: CanvasRenderingContext2D, sim: Sim, images: Record<str
   ctx.textAlign = "center";
   for (const pop of sim.pops) {
     ctx.globalAlpha = Math.min(1, pop.life * 2);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#f3e4c4";
-    ctx.fillStyle = "#1c1712";
+    ctx.font = pop.big ? "800 34px Unbounded, Manrope, sans-serif" : "700 20px Unbounded, Manrope, sans-serif";
+    ctx.lineWidth = pop.big ? 7 : 4;
+    ctx.strokeStyle = pop.big ? "#1c1712" : "#f3e4c4";
+    ctx.fillStyle = pop.big ? "#e6b325" : "#1c1712";
     const y = pop.y - (0.9 - pop.life) * 36;
     ctx.strokeText(pop.text, pop.x, y);
     ctx.fillText(pop.text, pop.x, y);
@@ -416,6 +417,10 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: Sim, images: Record<stri
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-sim.climb * 0.28 + sim.spin);
+  if (sim.roll > 0) {
+    const c = Math.cos((1 - sim.roll / 0.62) * Math.PI * 2);
+    ctx.scale(1, Math.abs(c) < 0.12 ? 0.12 * (c < 0 ? -1 : 1) : c);
+  }
   if (sim.invuln > 0 && Math.sin(sim.time * 28) > 0) ctx.globalAlpha = 0.45;
   if (sim.skinDef.id === "mig") drawExhaust(ctx, sim, hw, hh);
   ctx.drawImage(hero, -hw / 2, -hh / 2, hw, hh);

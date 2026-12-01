@@ -1,4 +1,4 @@
-import { KINDS, PX_PER_KM, PX_PER_M, RADIOS, STAGES, courseOf, skinById, type KindId, type SkinId, type StageDef } from "./content";
+import { DEBRIS, KINDS, LINES, ONOMA, PX_PER_KM, PX_PER_M, RADIOS, STAGES, VERDICTS, courseOf, pick, skinById, type KindId, type SkinId, type StageDef } from "./content";
 
 export type Phase = "title" | "play" | "fail" | "clear" | "done" | "treaty";
 
@@ -29,7 +29,7 @@ export type Ent = {
   spin: number;
 };
 
-export type Popup = { text: string; x: number; y: number; life: number };
+export type Popup = { text: string; x: number; y: number; life: number; big?: boolean };
 export type Ring = { x: number; y: number; r: number; life: number };
 export type Blast = { x: number; y: number; life: number };
 export type Bit = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number };
@@ -124,6 +124,15 @@ export class Sim {
   endless = false;
   fade = 0;
   fromIndex = 0;
+  roll = 0;
+  rollCd = 0;
+  rollPrev = false;
+  chat = "";
+  chatT = 0;
+  downed = 0;
+  nears = 0;
+  verdict = "";
+  lastKind = "boss";
 
   constructor() {
     this.save = { best: EMPTY_BEST.slice(), unlocked: 0, skin: "barrel", endlessBest: 0 };
@@ -204,6 +213,12 @@ export class Sim {
     this.hint = 4.2;
     this.announced = false;
     this.reason = "Бочку закрутило";
+    this.roll = 0;
+    this.rollCd = 0;
+    this.downed = 0;
+    this.nears = 0;
+    this.verdict = "";
+    this.say(this.stage.brief, 4.5);
     this.resetBoss();
     this.endless = false;
     this.fade = 0;
@@ -307,11 +322,22 @@ export class Sim {
     if (this.radioT > 6.5) {
       this.radioT = 0;
       this.radio = (this.radio + 1) % RADIOS.length;
+      this.say(this.radioLine, 4);
     }
 
     const space = this.held.has("Space") || this.held.has("KeyE");
     if (space && !this.spacePrev && this.speech >= 1) this.cast();
     this.spacePrev = space;
+
+    this.rollCd = Math.max(0, this.rollCd - dt);
+    this.chatT = Math.max(0, this.chatT - dt);
+    const rk = this.held.has("KeyQ") || this.held.has("ShiftLeft") || this.held.has("ShiftRight");
+    if (rk && !this.rollPrev && this.rollCd <= 0 && !locked) this.doRoll();
+    this.rollPrev = rk;
+    if (this.roll > 0) {
+      this.roll = Math.max(0, this.roll - dt);
+      this.invuln = Math.max(this.invuln, 0.06);
+    }
 
     for (const ent of this.ents) {
       const rush = KINDS[ent.kind].rush ?? 0;
@@ -402,6 +428,8 @@ export class Sim {
         ent.yeetY = 0;
         this.chain();
         this.bonus += 70 * this.combo;
+        this.downed += 1;
+        this.smash(ent, cx, cy);
       }
     }
     this.bossWaves = this.bossWaves.filter((wave) => !(wave.x > x && wave.x < x + 340 && Math.abs(wave.y - y) < 110));
@@ -411,7 +439,7 @@ export class Sim {
   private collide() {
     const player = this.playerBox();
     if (this.invuln <= 0 && this.failIn <= 0 && this.alt < 0.075) {
-      this.damage("Грядка сказала «хватит»");
+      this.damage("Грядка сказала «хватит»", "ground");
     }
     for (const ent of this.ents) {
       if (ent.hit || ent.taken || ent.yeet) continue;
@@ -422,13 +450,23 @@ export class Sim {
       if (kind.hurt) {
         const fat = inflate(box, kind.slim ? 18 : 26);
         if (intersects(player, fat) && box.x + box.w > player.x) ent.threatened = true;
-        if (overlap && this.invuln <= 0 && this.failIn <= 0) {
+        if (overlap && this.roll > 0) {
+          ent.yeet = true;
+          ent.yeetVy = -380;
+          ent.yeetY = 0;
+          this.chain();
+          this.bonus += 120 * this.combo;
+          this.downed += 1;
+          this.smash(ent, box.x + box.w / 2, box.y + box.h / 2);
+        } else if (overlap && this.invuln <= 0 && this.failIn <= 0) {
           ent.hit = true;
-          this.damage(kind.quip);
+          this.damage(kind.quip, ent.kind);
         } else if (!ent.near && ent.threatened && box.x + box.w < player.x && !overlap) {
           ent.near = true;
           this.chain();
           this.bonus += 40 * this.combo;
+          this.nears += 1;
+          if (this.combo >= 3 && Math.random() < 0.5) this.say(pick(LINES.near));
           this.popup(this.combo > 1 ? `ВПЛОТНУЮ ×${this.combo}` : "ВПЛОТНУЮ", box.x, box.y);
         }
       } else if (overlap) {
@@ -437,10 +475,12 @@ export class Sim {
           this.speech = Math.min(1, this.speech + 0.55);
           this.bonus += 140;
           this.popup("БАЛЛОН", box.x, box.y);
+          this.say("Баллон принят. Пушка снова икает.");
         } else if (kind.pickup === "patch") {
           if (this.lives < 3) this.lives += 1;
           else this.bonus += 180;
           this.popup("ЗАПЛАТКА", box.x, box.y);
+          this.say("Заплатка поставлена. Скотч — наше всё.");
         }
       }
     }
@@ -647,7 +687,8 @@ export class Sim {
     this.comboT = 2.3;
   }
 
-  private damage(why: string) {
+  private damage(why: string, src: string = "boss") {
+    this.lastKind = src;
     this.lives -= 1;
     this.combo = 0;
     this.comboT = 0;
@@ -659,10 +700,42 @@ export class Sim {
     this.reason = why;
     this.popup(why.toUpperCase(), this.playerX(), this.playerY() - 48);
     this.burst(this.playerX(), this.playerY(), "#c4452d", 18);
-    if (this.lives <= 0) this.failIn = 0.55;
+    if (this.lives <= 0) {
+      this.failIn = 0.55;
+      this.verdict = pick(VERDICTS[src] ?? VERDICTS.boss);
+    } else this.say(this.lives === 1 ? pick(LINES.low) : pick(LINES.crash));
+  }
+
+  say(text: string, t = 3.4) {
+    this.chat = text;
+    this.chatT = t;
+  }
+
+  private doRoll() {
+    this.roll = 0.62;
+    this.rollCd = 3.4;
+    this.speed += 70;
+    this.cue.push("roll");
+    this.popup("БОЧКА!", this.playerX(), this.playerY() - 56, true);
+    this.say(pick(LINES.roll));
+  }
+
+  private smash(ent: Ent, x: number, y: number) {
+    this.popup(ONOMA[ent.kind] ?? "БАХ!", x, y, true);
+    this.burst(x, y, DEBRIS[ent.kind] ?? "#e6b325", 14);
+    if (ent.kind === "chicken" || ent.kind === "pigeon") this.cue.push("squawk");
+    if (Math.random() < 0.4) this.say(pick(LINES.yeet));
   }
 
   private fxStep(dt: number) {
+    if (this.phase === "play" && this.failIn <= 0) {
+      if (this.lives <= 1 && Math.random() < 0.6) {
+        this.bits.push({ x: this.playerX() - 50, y: this.playerY() + (Math.random() - 0.5) * 18, vx: -90 - Math.random() * 60, vy: -30 - Math.random() * 30, life: 0.7, max: 0.7, color: Math.random() < 0.5 ? "#3b3631" : "#7a736a", size: 5 + Math.random() * 6 });
+      }
+      if (this.roll > 0) {
+        this.bits.push({ x: this.playerX() - 30, y: this.playerY() + (Math.random() - 0.5) * 50, vx: -200, vy: (Math.random() - 0.5) * 40, life: 0.3, max: 0.3, color: "#f6e2b8", size: 4 });
+      }
+    }
     for (const pop of this.pops) pop.life -= dt;
     this.pops = this.pops.filter((p) => p.life > 0);
     for (const ring of this.rings) {
@@ -681,8 +754,8 @@ export class Sim {
     this.bits = this.bits.filter((b) => b.life > 0);
   }
 
-  popup(text: string, x: number, y: number) {
-    this.pops.push({ text, x, y, life: 0.9 });
+  popup(text: string, x: number, y: number, big = false) {
+    this.pops.push({ text, x, y, life: 0.9, big });
     if (this.pops.length > 8) this.pops.shift();
   }
 

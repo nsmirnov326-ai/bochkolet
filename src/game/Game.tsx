@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
-import { PX_PER_KM, SKINS, STAGES, type SkinId } from "./content";
+import { PX_PER_KM, SKINS, STAGES, TAGS, rankOf, type SkinId } from "./content";
 import { ASSET_NAMES, VIEW, assetUrl, draw } from "./draw";
 import { Sfx } from "./audio";
 import { Sim, type Phase } from "./sim";
 
-const CODES = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyE"];
+const CODES = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyQ", "ShiftLeft", "ShiftRight"];
 
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -18,6 +18,11 @@ export function Game() {
   const [picked, setPicked] = useState(() => simLive.save.unlocked);
   const [skin, setSkin] = useState<SkinId>(() => simLive.save.skin);
   const [muted, setMuted] = useState(false);
+  const [tag, setTag] = useState(TAGS[0]);
+
+  useEffect(() => {
+    setTag(TAGS[Math.floor(Math.random() * TAGS.length)]);
+  }, []);
 
   useEffect(() => {
     const sim = simRef.current!;
@@ -89,6 +94,8 @@ export function Game() {
         else if (cue === "eagle-soft") sfx.eagleSoft();
         else if (cue === "maga") sfx.maga();
         else if (cue === "fist") sfx.crash();
+        else if (cue === "roll") sfx.roll();
+        else if (cue === "squawk") sfx.squawk();
       }
       sfx.engine(sim.speed, sim.phase === "play");
 
@@ -187,13 +194,20 @@ export function Game() {
                 <div className="s">{hud.points} очков{hud.combo > 1 ? ` · ×${hud.combo}` : ""}</div>
               </div>
             </div>
+            {hud.chat && <div className="radio">📻 {hud.chat}</div>}
             <div className="hud-bottom">
               <div className="ticket">
-                <div className="k">бочка</div>
+                <div className="k">обшивка</div>
                 <div className="pips">
                   {[0, 1, 2].map((i) => (
                     <span key={i} className={i < hud.lives ? "pip on" : "pip"} />
                   ))}
+                </div>
+              </div>
+              <div className="ticket">
+                <div className="k">бочка</div>
+                <div className={hud.roll >= 1 ? "meter ready" : "meter"}>
+                  <span style={{ width: `${Math.round(hud.roll * 100)}%` }} />
                 </div>
               </div>
               <div className="ticket">
@@ -214,7 +228,7 @@ export function Game() {
                   <div className="stamp">не сертифицирован</div>
                   <div className="kicker">борт номер бочка</div>
                   <h1>БОЧКОЛЁТ</h1>
-                  <p className="sub">Дворовый лётный симулятор</p>
+                  <p className="sub">{tag}</p>
                   <p className="lede">
                     Борт собран во дворе: бочка, фанера и пропеллер от забора. Пять рейсов над бельём, голубями и
                     диванами. Пневмопушка бьёт вперёд и сбивает то, что не пристёгнуто.
@@ -264,7 +278,7 @@ export function Game() {
                     </button>
                   </div>
                   <p className="help">
-                    {stage.flight} · {stage.name} · {stage.km} км · {stage.scenery.when}. W / ↑ газ и набор · S / ↓ вниз · A / ← влево · D / → вправо · пробел — пневмопушка
+                    {stage.flight} · {stage.name} · {stage.km} км · {stage.scenery.when}. W / ↑ газ и набор · S / ↓ вниз · A / ← влево · D / → вправо · пробел — пневмопушка · Q / Shift — бочка (неуязвимость и очки за всё, что пролетело сквозь)
                   </p>
                 </>
               )}
@@ -273,7 +287,8 @@ export function Game() {
                 <>
                   <div className="kicker">{hud.flight} · {hud.name}</div>
                   <h1>Закрутило</h1>
-                  <p className="lede">{hud.reason}. Бочка цела условно, рейс — нет.</p>
+                  <p className="lede">{hud.reason}. {hud.verdict}</p>
+                  <p className="help">Протокол комиссии: звание «{hud.rank}». Сбито {hud.downed}, впритык {hud.nears}.</p>
                   <p className="help">Счёт {hud.points}. {hud.endless ? `Лучший заход ${hud.endlessBest}.` : `Лучший на рейсе ${hud.best}.`}</p>
                   <div className="row">
                     <button type="button" className="go" onClick={() => launch(hud.stage)}>
@@ -292,7 +307,7 @@ export function Game() {
                   <div className="kicker">{hud.flight} сдан</div>
                   <h1>{hud.name}</h1>
                   <p className="lede">{hud.clearText}</p>
-                  <p className="help">Счёт {hud.points}. Лучший {hud.best}.</p>
+                  <p className="help">Счёт {hud.points} · {hud.rank}. Лучший {hud.best}.</p>
                   <div className="row">
                     <button
                       type="button"
@@ -357,7 +372,10 @@ export function Game() {
           <Hold code="ArrowRight" label="→" sim={sim} />
           <Hold code="ArrowDown" label="↓" className="down" sim={sim} />
         </div>
-        <Hold code="Space" label="ПУШКА" className="speech-btn" sim={sim} />
+        <div className="pad-act">
+          <Hold code="KeyQ" label="БОЧКА" className="roll-btn" sim={sim} />
+          <Hold code="Space" label="ПУШКА" className="speech-btn" sim={sim} />
+        </div>
       </div>
     </div>
   );
@@ -422,6 +440,12 @@ function snapshot(sim: Sim) {
     unlocked: sim.save.unlocked,
     skin: sim.skinDef.name,
     combo: sim.combo,
+    chat: sim.chatT > 0 ? sim.chat : "",
+    roll: 1 - sim.rollCd / 3.4,
+    downed: sim.downed,
+    nears: sim.nears,
+    verdict: sim.verdict,
+    rank: rankOf(sim.points),
     endless: sim.endless,
     endlessBest: sim.save.endlessBest,
     boss: sim.bossPhase !== "off" && sim.bossPhase !== "fly",

@@ -480,7 +480,26 @@ h1 {
   background: var(--color-yellow);
   color: var(--color-ink);
   font-size: 1.15rem;
-  min-height: 100%;
+}
+
+.pad-act {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.pad .roll-btn {
+  background: var(--color-red);
+}
+
+.hud .radio {
+  position: absolute;
+  top: 4.9rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(34rem, 90%);
+  margin: 0;
 }
 
 @media (max-width: 860px) {

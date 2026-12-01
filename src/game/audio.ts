@@ -346,6 +346,16 @@ export class Sfx {
     this.tone(70, 0.07, "sine", 0.09);
   }
 
+  roll() {
+    this.noiseHit(0.22);
+    this.tone(380, 0.3, "sawtooth", 0.035);
+  }
+
+  squawk() {
+    this.tone(980, 0.11, "square", 0.045);
+    window.setTimeout(() => this.tone(720, 0.16, "sawtooth", 0.04), 90);
+  }
+
   near() {
     this.tone(620, 0.06, "triangle", 0.04);
   }
