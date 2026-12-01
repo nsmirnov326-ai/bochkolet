@@ -440,7 +440,7 @@ export const VIEW = { w: BASE_W, h: BASE_H };
 
 export function assetUrl(name: string) {
   const ext = name.startsWith("sky") || name.startsWith("ground") ? "jpg" : "png";
-  return `/game/${name}.${ext}?v=6`;
+  return `/game/${name}.${ext}?v=7`;
 }
 
 export const ASSET_NAMES = [
